@@ -480,7 +480,7 @@ function MainTabs({ role, activeScreen, onSelect }: { role: Role; activeScreen: 
             )}
           >
             <Icon aria-hidden="true" size={18} strokeWidth={2} />
-              <span className="max-w-full whitespace-normal break-words text-[9px] leading-[10px]">{tab.label}</span>
+            <span className="max-w-full whitespace-normal break-words text-[9px] leading-[10px]">{tab.label}</span>
           </AppButton>
         );
       })}
@@ -492,7 +492,7 @@ export function ParkEZApp() {
   const [screenStack, setScreenStack] = useState<Screen[]>(["welcome"]);
   const [role, setRole] = useState<Role>("driver");
   const [setupRole, setSetupRole] = useState<Role>("driver");
-  const [phone, setPhone] = useState("+91 98765 43210");
+  const [phone, setPhone] = useState("+91 98214 06049");
   const [otp, setOtp] = useState("482100");
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [plan, setPlan] = useState("Pro Lot");
@@ -993,7 +993,7 @@ export function ParkEZApp() {
     <div className="px-5 pb-8 pt-5">
       <Pill tone="blue">Step 1 of 4</Pill>
       <h2 className="parkez-title mt-5 text-[24px] font-bold text-marine">Connect Phone Number</h2>
-      <p className="mt-2 text-[14px] leading-5 text-muted-foreground">Used for direct calls with parking hosts and check-in PIN verification.</p>
+      <p className="mt-2 text-[14px] leading-5 text-muted-foreground">Used for direct calls with parking hosts and check-in PIN verification. Trust us we dont spam.</p>
       <Card className="mt-5 flex items-center gap-3 py-3">
         <span className="grid h-10 w-10 place-items-center rounded-full bg-sage/10 text-sage"><Check size={18} /></span>
         <div className="min-w-0"><p className="truncate font-semibold text-marine">alex.chen@gmail.com</p><p className="text-[12px] text-sage">Google Account Connected</p></div>
@@ -1017,26 +1017,11 @@ export function ParkEZApp() {
         inputMode="numeric"
         maxLength={6}
         value={otp}
-        onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
+        onChange={(event) =>
+          setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))
+        }
         className="mt-6 h-14 rounded-2xl bg-card text-center text-[22px] font-semibold tracking-[0.3em]"
       />
-      <div className="mt-5 grid grid-cols-3 gap-2">
-        {["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "↵"].map((key) => (
-          <AppButton
-            key={key}
-            tone="soft"
-            aria-label={key === "⌫" ? "Delete digit" : key === "↵" ? "Verify code" : `Enter ${key}`}
-            onClick={() => {
-              if (key === "⌫") setOtp((value) => value.slice(0, -1));
-              else if (key === "↵") navigate("terms");
-              else setOtp((value) => (value.length < 6 ? `${value}${key}` : value));
-            }}
-            className="h-11 min-h-11 rounded-2xl bg-card text-[16px] text-marine"
-          >
-            {key}
-          </AppButton>
-        ))}
-      </div>
       <p className="mt-4 text-center text-[12px] text-muted-foreground">Didn't receive code? <span className="font-semibold text-cobalt">Resend SMS in 00:45</span></p>
       <AppButton disabled={otp.length !== 6} onClick={() => navigate("terms")} className="mt-5 w-full">Verify & Continue</AppButton>
     </div>
