@@ -100,7 +100,7 @@ mobile/src/
 ├── services/           # API client + domain services (mock-first, backend-ready)
 ├── store/              # Zustand client state stores (one small store per domain)
 ├── types/              # Shared TypeScript domain & API DTO types
-└── utils/              # Logging library (logger.ts) + pure business logic & formatters
+└── utils/              # Pure business logic & formatters (migrated from parkez-model.ts)
 ```
 
 ### Standard Feature Folder Layout (`src/modules/<feature>/`)
@@ -111,8 +111,7 @@ Every feature module **must** follow this minimal, uniform structure—do **not*
 src/modules/<feature>/
 ├── screens/            # Screen components (e.g., ExploreScreen.tsx)
 ├── components/         # Feature-only UI subcomponents (e.g., SpotCard.tsx) — only if not reusable app-wide
-├── hooks/              # Feature-only React Query / form hooks
-└── index.ts            # Public barrel exporting screens for src/app/ route wrappers
+└── hooks/              # Feature-only React Query / form hooks
 ```
 
 ---
@@ -122,13 +121,12 @@ src/modules/<feature>/
 | Layer / Tool | What It Does | Why We Use It (Scaling & Collaboration) | Where It Fits in ParkEZ |
 | :--- | :--- | :--- | :--- |
 | **`utils/`** (`parkez-model` logic) | Pure TypeScript functions for vehicle fit, cash pricing, overstay, and spot filtering. | Zero React/RN dependencies—100% unit-testable with Jest and reusable across any screen. | Used by `explore`, `booking`, `vehicles`, `homeowner`, and `commercial`. |
-| **`constants/`** (Constants & Messages Library) | Single centralized home for `theme.ts`, `parkez.ts` (roles, amenities, rules), and `messages.ts` (`logging`, `notFound`, `notExist`, `validation`, `network`, `booking` strings), re-exported from `constants/index.ts`. | Prevents developers from creating duplicate constants or hardcoding conflicting error/not-found strings across screens. | Imported via `@/constants` by `utils/logger.ts`, `services/`, `components/`, and all `modules/`. |
-| **`utils/logger.ts`** (Logging Library) | Centralized structured logger (`logger.debug/info/warn/error(tag, message, meta)`) with `requestId` context and dev/Sentry sinks. | Bans scattered `console.log` calls, ensures consistent log formatting, and pairs with `MESSAGES.logging` for searchable diagnostics. | Used by `middlewares/`, `services/`, `store/`, and `modules/` error boundaries. |
+| **`constants/`** (Constants & Messages Library) | Single centralized home for `theme.ts`, `parkez.ts` (roles, amenities, rules), and `messages.ts` (`notFound`, `notExist`, `validation`, `network`, `booking` strings). | Prevents developers from creating duplicate constants or hardcoding conflicting error/not-found strings across screens. | Imported directly (`@/constants/theme`, `@/constants/messages`, `@/constants/parkez`) to avoid barrel-file overhead. |
 | **`components/`** (UI Kit) | `AppButton`, `Card`, `Pill`, `SectionTitle`, `GlassContainer`, `ScreenHeader`, `NoticeBanner`. | Gives the whole team identical building blocks matching the web design system, preventing UI drift. | Composed by every screen in `modules/`. |
-| **`zustand`** (`store/`) | Lightweight client-side global state split into small stores (`auth`, `role`, `exploreFilter`, `booking`, `ui`). | Unlike one giant `useState` file or nested React Contexts, separate stores prevent unnecessary re-renders and git merge conflicts. | Holds active role, selected vehicle, active filters, and UI notices. |
-| **`@tanstack/react-query`** | Manages async data fetching, caching, loading/error states, and cache invalidation. | Standardizes how every developer fetches spots, bookings, and logs. Eliminates manual `isLoading`/`error` boilerplate. | Wraps all `services/` calls in `modules/*/hooks/`. |
-| **`services/`** (Adapter Pattern) | Typed functions (`spots.service.ts`, `bookings.service.ts`) with a `USE_MOCK_API` toggle. | Unblocks mobile development while backend APIs are built. Swapping mocks for real HTTP calls touches only `services/`, never screens. | Sits between `middlewares/` (HTTP client) and React Query hooks. |
-| **`middlewares/`** | Auth token attachment, 401 refresh, error normalization, dev logging, and `AppState` timer sync. | Keeps cross-cutting concerns out of feature code. `AppState` sync ensures 15m/20m/session countdowns stay accurate when the app is backgrounded. | Wraps `services/api/client.ts` and root `_layout.tsx`. |
+| **`zustand`** (`store/`) | Lightweight client-side UI state split into small stores (`auth`, `role`, `exploreFilter`, `ui`). | Holds **client/UI state only** (never duplicates server data owned by TanStack Query), preventing stale state and merge conflicts. | Holds active role, selected vehicle ID, active filters, and UI notices. |
+| **`@tanstack/react-query`** | Manages all server state: async fetching, caching, loading/error states, and cache invalidation. | Standardizes how every developer fetches spots, bookings, and logs. Eliminates manual `isLoading`/`error` boilerplate. | Wraps all `services/` calls in `modules/*/hooks/`. |
+| **`services/`** (Adapter Pattern) | Typed functions (`spots.service.ts`, `bookings.service.ts`) with a `__DEV__`-only mock fallback. | Unblocks mobile development while backend APIs are built; `__DEV__` gating ensures mock data is tree-shaken out of production bundles. | Sits between `middlewares/` (HTTP client) and React Query hooks. |
+| **`middlewares/`** | Auth token attachment, 401 refresh, error normalization (with Sentry), and `AppState` timer sync. | Keeps cross-cutting concerns out of feature code. `AppState` sync ensures 15m/20m/session countdowns stay accurate when the app is backgrounded. | Wraps `services/api/client.ts` and root `_layout.tsx`. |
 | **`react-native-mmkv` & `expo-secure-store`** | Fast synchronous local storage (`MMKV`) + encrypted keychain/keystore (`SecureStore`). | `localStorage` does not exist in RN. `SecureStore` protects auth tokens/PINs; `MMKV` persists role & filters ~30x faster than AsyncStorage. | Wrapped behind `services/storage.service.ts`. |
 | **`expo-router`** (`src/app/`) | File-based native navigation (Stack, Tabs, Modals, Deep Links). | Replaces `ParkEZApp.tsx`'s manual `screenStack` array with real native transitions, Android hardware back button support, and deep linking. | Thin route files in `src/app/` render screens from `src/modules/`. |
 | **`react-hook-form` + `zod`** | Schema-driven form state and validation. | Prevents scattered `useState` + manual regex checks across Vehicle, Space, Setup, and Phone/OTP forms. | Used in `auth`, `vehicles`, `homeowner`, `commercial`, `disputes`. |
@@ -160,13 +158,13 @@ To let every team member pick up a module and code with **minimum interdependenc
 
 ---
 
-### Module 1: Foundation — Common Types, Constants Library, Logging Library & Pure Logic
+### Module 1: Foundation — Common Types, Constants Library & Pure Business Logic
 * **Kanban Priority:** `1` *(Pick up first)*
 * **Depends On:** None
 * **Blocks:** Module 2 (Priority 2)
 * **Owned Folders:** `src/types/`, `src/constants/`, `src/utils/`
-* **What it does:** Establishes the **single common place** for all shared TypeScript contracts, the **Constants & Messages Library**, the **Logging Library**, design tokens, and pure ParkEZ domain rules.
-* **Why we do this first:** Building all common files first guarantees every team member uses the exact same types, constants, error/not-found messages, and logger—preventing duplicate `constants.ts` files, hardcoded strings, or inconsistent logs across modules.
+* **What it does:** Establishes the **single common place** for all shared TypeScript contracts, the **Constants & Messages Library**, design tokens, and pure ParkEZ domain rules.
+* **Why we do this first:** Building all common files first guarantees every team member uses the exact same types, constants, and error/not-found messages—preventing duplicate `constants.ts` files or hardcoded strings across modules.
 * **Where it fits:** The bedrock layer imported by every other module.
 * **Files to create (in order):**
   1. **Common Types (`src/types/`):**
@@ -176,19 +174,15 @@ To let every team member pick up a module and code with **minimum interdependenc
      - `src/constants/theme.ts` — Convert `frontend/src/styles.css` `oklch` tokens (`cobalt`, `marine`, `alabaster`, `canvas`, `sage`, `terra`, `line`, `softBlue`, `mapGround`, `mapRoad`) to Hex/RGBA light & dark palettes, plus `tabular-nums` typography helpers and card radii (`20`).
      - `src/constants/parkez.ts` — `ROLE_TABS`, `ROLE_NAMES`, `SETTLEMENT_METHODS`, `AMENITY_CHOICES`, `ISSUE_REASONS`, `ISSUE_WINDOW_SECONDS` *(never store `CHECK_IN_PIN` here; keep mock PINs strictly inside `services/mockData.ts`)*.
      - `src/constants/messages.ts` — Centralized `MESSAGES` dictionary grouped by domain:
-       - `logging`: standardized log templates/prefixes (`API_REQUEST`, `API_ERROR`, `AUTH_REFRESH`, `BOOKING_TRANSITION`, `STORAGE_ERROR`, `WS_RECONNECT`).
        - `notFound` / `notExist`: user-facing empty/missing states (`SPOT_NOT_FOUND`, `BOOKING_NOT_FOUND`, `VEHICLE_NOT_EXIST`, `USER_NOT_EXIST`, `CHAT_THREAD_NOT_FOUND`, `ROUTE_NOT_FOUND`).
        - `validation` / `auth` / `booking` / `network`: form validation errors, OTP/session expiry, `409 Conflict` / quota messages, offline & generic fallback errors.
-     - `src/constants/index.ts` — Single barrel re-exporting `theme`, `parkez`, and `MESSAGES` so every module imports from `@/constants`.
-  3. **Logging Library (`src/utils/logger.ts`):**
-     - Structured `logger` (`debug`, `info`, `warn`, `error`) accepting `(scope: string, message: string, meta?: Record<string, unknown>)`; formats timestamps & `requestId`, suppresses `debug` in production, redacts PII/tokens/PINs, and forwards `error` events to crash reporting (Sentry).
-  4. **Pure Business Logic (`src/utils/`):**
+  3. **Pure Business Logic (`src/utils/`):**
      - `src/utils/formatters.ts` — `formatMoney`, `formatClock`, `formatShortTime`, `formatDuration`.
      - `src/utils/vehicleFit.ts` — `checkVehicleFit()`.
      - `src/utils/pricing.ts` — `calculateCashTotal()` (for **pre-booking estimates & live UI previews only**; backend owns the final settlement ledger), `getSpotRate()`.
      - `src/utils/spotFilters.ts` — `filterSpots()`, `AMENITY_ALIASES`.
      - `src/utils/__tests__/parkezModel.test.ts` — Port all tests from `frontend/src/lib/parkez-model.test.ts`.
-* **Done Check:** `npx tsc --noEmit` passes, `MESSAGES` & `logger` are exported from `@/constants` and `@/utils/logger`, and all Jest tests in `parkezModel.test.ts` pass.
+* **Done Check:** `npx tsc --noEmit` passes, `MESSAGES` is exported from `@/constants/messages`, and all Jest tests in `parkezModel.test.ts` pass.
 
 ---
 
@@ -202,13 +196,13 @@ To let every team member pick up a module and code with **minimum interdependenc
 * **Where it fits:** Data & state backbone connecting UI modules to local storage and future REST/WebSocket APIs.
 * **Files to create:**
   - `src/services/storage.service.ts` — Typed wrappers around `react-native-mmkv` (preferences, active role) and `expo-secure-store` (auth token, PIN).
-  - `src/services/api/client.ts` & `endpoints.ts` — Base HTTP client with `USE_MOCK_API` flag; attaches `X-Request-ID` (UUID), `X-App-Version`, `X-Platform`, and `Idempotency-Key` on mutations.
-  - `src/middlewares/auth.interceptor.ts`, `error.interceptor.ts`, `logger.interceptor.ts` — Token injection with 401 refresh mutex, structured `ApiError` parsing (branching on `error.code` + logging `requestId`), dev logging.
+  - `src/services/api/client.ts` & `endpoints.ts` — Base HTTP client with `__DEV__`-only mock adapter; attaches `X-Request-ID` (UUID), `X-App-Version`, `X-Platform`, and `Idempotency-Key` on mutations.
+  - `src/middlewares/auth.interceptor.ts`, `error.interceptor.ts` — Token injection with 401 refresh mutex, structured `ApiError` parsing (branching on `error.code` + reporting `requestId` to Sentry).
   - `src/middlewares/appState.middleware.ts` — `AppState` & `NetInfo` reconnect listener: computes `serverClockOffset`, re-syncs timers, and triggers `queryClient.invalidateQueries()` to recover missed WebSocket events.
-  - `src/services/mockData.ts` — `INITIAL_SPOTS`, `INITIAL_VEHICLES`, `INITIAL_DRIVER_RECORDS`, `INITIAL_HOME_RECORDS`, `INITIAL_LOT_RECORDS`, `REVIEW_ROWS`.
+  - `src/services/__mocks__/mockData.ts` — `__DEV__` & Jest-only mock fixtures (`INITIAL_SPOTS`, `INITIAL_VEHICLES`, `INITIAL_DRIVER_RECORDS`, `INITIAL_HOME_RECORDS`, `INITIAL_LOT_RECORDS`, `REVIEW_ROWS`)—never bundled in production.
   - Domain services: `auth.service.ts`, `spots.service.ts`, `bookings.service.ts`, `vehicles.service.ts`, `chat.service.ts`, `disputes.service.ts`.
-  - Zustand stores (`src/store/`): `auth.store.ts`, `role.store.ts`, `exploreFilter.store.ts`, `booking.store.ts`, `ui.store.ts`.
-* **Done Check:** Store unit tests verify role switching, filter updates, and booking state transitions.
+  - Zustand stores (`src/store/`): `auth.store.ts`, `role.store.ts`, `exploreFilter.store.ts`, `ui.store.ts` (client/UI state only; server entities live in TanStack Query).
+* **Done Check:** Store unit tests verify role switching and filter updates; production bundle excludes `__mocks__/`.
 
 ---
 
@@ -221,10 +215,11 @@ To let every team member pick up a module and code with **minimum interdependenc
 * **Why we do this next:** Once this module is done, the team fans out—every developer can build their Priority 4 feature screens in isolation inside `src/modules/` and plug them into thin route wrappers with zero merge conflicts.
 * **Where it fits:** The visual and navigational skeleton of the entire app.
 * **Files to create/update:**
-  - `src/components/AppButton.tsx` (tones: `primary`, `secondary`, `soft`, `danger`), `Card.tsx`, `Pill.tsx` (`soft`, `good`, `warning`, `blue`), `SectionTitle.tsx`, `GlassContainer.tsx` (using `expo-glass-effect` / translucent fallback), `ScreenHeader.tsx`, `NoticeBanner.tsx`, `FloatingTabBar.tsx`, `QRCodeDisplay.tsx` (`react-native-qrcode-svg`).
+  - `src/components/AppButton.tsx` (tones: `primary`, `secondary`, `soft`, `danger`), `Card.tsx`, `Pill.tsx` (`soft`, `good`, `warning`, `blue`), `SectionTitle.tsx`, `GlassContainer.tsx` (using `expo-glass-effect` / translucent fallback), `ScreenHeader.tsx`, `NoticeBanner.tsx`, `QRCodeDisplay.tsx` (`react-native-qrcode-svg`).
+  - `app.json`: Set `web.output` to `"single"` (SPA) instead of `"server"` (SSR) for mobile-first builds.
   - `src/app/_layout.tsx` — Wrap app in `GestureHandlerRootView`, `SafeAreaProvider`, `QueryClientProvider`, `BottomSheetModalProvider`, `ThemeProvider`, and `NoticeBanner`.
   - `src/app/index.tsx` — Redirect to `/(auth)/welcome` if unauthenticated, or `/(driver)/explore`, `/(homeowner)/dashboard`, `/(commercial)/dashboard` based on `role.store`.
-  - Route groups: `src/app/(auth)/_layout.tsx`, `src/app/(driver)/_layout.tsx`, `src/app/(homeowner)/_layout.tsx`, `src/app/(commercial)/_layout.tsx` (enforcing `ROLE_TABS` per role).
+  - Route groups: `src/app/(auth)/_layout.tsx`, `src/app/(driver)/_layout.tsx`, `src/app/(homeowner)/_layout.tsx`, `src/app/(commercial)/_layout.tsx` using Expo Router's standard `<Tabs>` (enforcing `ROLE_TABS` per role with built-in safe-area & accessibility support).
   - `src/app/modals/role-switcher.tsx` — Shared Role Switcher modal.
 * **Done Check:** App boots cleanly on iOS/Android/Web with no missing imports; switching roles swaps the 4-tab bar accurately.
 
@@ -281,7 +276,7 @@ To let every team member pick up a module and code with **minimum interdependenc
 * **Why it's isolated:** Reads `selectedVehicleId` from the shared store and uses `checkVehicleFit()` from `utils/`—no direct imports from `modules/vehicles/` or `modules/booking/`.
 * **Where it fits:** Core discovery experience for Drivers (Tab 1 + Spot Details + Host Public Profile).
 * **Screens & Components:**
-  - `ExploreScreen`: `react-native-maps` `MapView` with custom price-pill `Marker`s + `FlatList` (`useInfiniteQuery` cursor pagination) toggle, search bar, time-windowed geo-queries (`lat`, `lng`, `bbox`, `radiusMeters`, `startsAt`, `endsAt`), Car/Bike quick switch, `expo-location` current-location button.
+  - `ExploreScreen`: `react-native-maps` `MapView` with custom price-pill `Marker`s + `FlashList` (`@shopify/flash-list` with `useInfiniteQuery` cursor pagination) toggle, search bar, time-windowed geo-queries (`lat`, `lng`, `bbox`, `radiusMeters`, `startsAt`, `endsAt`), Car/Bike quick switch, `expo-location` current-location button.
   - `FilterBottomSheet` (`@gorhom/bottom-sheet`): Vehicle type, area picker, radius slider (`0.5–5 km`), parking type, Empty Now switch, amenities chips, duration pricing (`Hour`/`Day`/`Month`).
   - `SpotDetailsScreen`: Spot photo (`expo-image`), availability pill, Smart Vehicle Fit banner, Host/Lot card with `Linking.openURL('tel:...')`, amenities, cash pricing table, rules, and sticky bottom booking dock (routes to `/booking/summary?spotId=...`).
   - `PublicProfileScreen`: Host/Lot bio, reliability badges, sortable reviews (1-way for Lot, 2-way for Home).
@@ -434,7 +429,7 @@ The `frontend/` app is an MVP prototype running on hardcoded local state. Taking
 ### D. Performance, Observability & Release Engineering
 1. **Module-Level Error Boundaries & Crash Reporting:** Integrate `@sentry/react-native` (with EAS source-map uploads) and wrap each route/module in an `ErrorBoundary` so one failing widget never crashes the entire app.
 2. **Typed Product Analytics:** Add a thin `services/analytics.service.ts` interface (`track('spot_viewed')`, `track('booking_created')`) to measure conversion funnels without coupling screens to a specific vendor SDK.
-3. **List & Image Optimization:** Use `expo-image` with memory/disk caching and blurhash placeholders for spot photos; use `FlashList` (or tuned `FlatList` with `keyExtractor` + `React.memo`) for long `Parking Log` and `Bookings` lists.
+3. **List & Image Optimization:** Use `expo-image` with memory/disk caching and blurhash placeholders for spot photos; use `@shopify/flash-list` (`FlashList`) for `Explore`, `Parking Log`, and `Bookings` lists.
 4. **OTA Updates & Minimum-Version Gate:** Configure `expo-updates` (EAS Update) for fast JS hotfixes, plus a startup `/app-config` check that prompts users to update from the App Store / Play Store when breaking API changes ship.
 
 ### E. Backend-Driven API & Concurrency Contracts
@@ -451,21 +446,20 @@ The `frontend/` app is an MVP prototype running on hardcoded local state. Taking
 To keep the codebase clean as multiple developers work in parallel, every PR must follow these rules:
 
 ### A. Common-First & No Unnecessary Files
-1. **One Common Place for Constants & Messages:** All shared constants, theme colors, and user/log/error messages (`notFound`, `notExist`, `validation`, `logging`, etc.) live **only** in `src/constants/` (imported via `@/constants`). Never create a local `constants.ts` or `messages.ts` inside a feature module or hardcode repeated error/empty-state strings in screens.
-2. **One Logging Library:** Always use `logger.debug/info/warn/error(scope, message, meta)` from `@/utils/logger` with `MESSAGES.logging` keys. Raw `console.log` / `console.error` calls are not allowed in committed code, and PII (tokens, Gov IDs, PINs) must never be logged.
-3. **No Micro-File Bloat:** Do not split a 20-line helper or single-use component into extra files. Only extract a file when it is reused across 2+ screens or has distinct unit tests.
+1. **One Common Place for Constants & Messages:** All shared constants, theme colors, and user/error messages (`notFound`, `notExist`, `validation`, `network`, etc.) live **only** in `src/constants/` (imported directly from `@/constants/theme`, `@/constants/parkez`, `@/constants/messages`). Never create a local `constants.ts` or `messages.ts` inside a feature module or hardcode repeated error/empty-state strings in screens.
+2. **Production Error Reporting (No `console.log` in Release):** Report unexpected errors via Sentry in `error.interceptor.ts` and `ErrorBoundary` (including `requestId`). Any temporary debug output must be gated behind `if (__DEV__)` and removed before merging; never log PII (tokens, Gov IDs, PINs).
+3. **No Micro-File or Barrel Bloat:** Do not split a 20-line helper or single-use component into extra files, and avoid deep `index.ts` barrels that hurt Metro tree-shaking.
 
 ### B. Feature Folder Standard (`src/modules/<feature>/`)
 1. **Allowed Subfolders Only:**
    - `screens/` — Screen-level components (e.g., `ExploreScreen.tsx`).
    - `components/` — UI pieces private to this feature. If a component is used by 2+ modules, move it to `src/components/`.
    - `hooks/` — React Query & `react-hook-form` hooks for this feature.
-   - `index.ts` — Public exports consumed by `src/app/` route files.
 2. **Forbidden Inside `src/modules/<feature>/`:**
-   - No local `constants.ts`, `messages.ts`, `logger.ts`, or duplicate domain `types.ts` (put shared types in `src/types/`).
+   - No local `constants.ts`, `messages.ts`, or duplicate domain `types.ts` (put shared types in `src/types/`).
    - No direct `fetch()`, `MMKV`, or `SecureStore` calls—always go through `src/services/` and `src/store/`.
    - No cross-module imports (e.g., `modules/explore/` must never import from `modules/booking/`). Navigate via `expo-router` (`router.push(...)`) and share state via `src/store/`.
-3. **Thin `src/app/` Route Files:** Files in `src/app/` are routing wrappers only (5–15 lines: read route params, render the screen from `src/modules/<feature>/`).
+3. **Thin `src/app/` Route Files:** Files in `src/app/` are routing wrappers only (5–15 lines: read route params, import and render the screen directly from `src/modules/<feature>/screens/...`).
 
 ### C. Naming & Code Quality
 - **Files:** `kebab-case` or `PascalCase` matching layer convention (`SpotCard.tsx` for components/screens, `spots.service.ts` for services, `useExploreSpots.ts` for hooks).
